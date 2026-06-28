@@ -1,5 +1,6 @@
 import asyncio
 import csv
+import json
 import re
 
 from crawlee import Request
@@ -39,6 +40,9 @@ async def detail_handler(context: BeautifulSoupCrawlingContext) -> None:
     title = context.soup.select_one('div.product_main h1').get_text(strip=True)
     price = context.soup.select_one('p.price_color').get_text(strip=True)
 
+    rating_tag = context.soup.select_one('p.star-rating')
+    rating_text = rating_tag['class'][1] + " Stars" if rating_tag else 'N/A'
+
     genre_tag = context.soup.select('ul.breadcrumb li')
     genre = genre_tag[2].get_text(strip=True) if len(genre_tag) >= 3 else None
 
@@ -77,11 +81,12 @@ async def detail_handler(context: BeautifulSoupCrawlingContext) -> None:
     reviews_text = table_data.get('number of reviews', '0')
     number_of_reviews = int(reviews_text) if reviews_text.isdigit() else 0
 
-    # append this dectionary to the list of books.
-    books.append({
+    # append this dictionary to the list of books.
+    book_dict = {
         'title': title,
         'genre': genre,
         'price': price,
+        'rating': rating_text,
         'price_incl_tax': price_incl_tax,
         'tax': tax,
         'is_in_stock': is_in_stock,
@@ -90,7 +95,9 @@ async def detail_handler(context: BeautifulSoupCrawlingContext) -> None:
         'product_type': product_type,
         'number_of_reviews': number_of_reviews,
         'description': description,
-    })
+    }
+
+    books.append(book_dict)
 
 
 async def main() -> None:
@@ -98,6 +105,7 @@ async def main() -> None:
     crawler = BeautifulSoupCrawler(
         request_handler=router,
         parser='html.parser',
+        # max_requests_per_crawl=10
     )
 
     initial_request = Request.from_url(
@@ -110,15 +118,18 @@ async def main() -> None:
 
     # Save to disk with updated target column schema maps
     columns = [
-        'title', 'genre', 'price', 'price_incl_tax', 'tax',
+        'title', 'genre', 'price', 'rating', 'price_incl_tax', 'tax',
         'is_in_stock', 'quantity_available', 'upc',
         'product_type', 'number_of_reviews', 'description'
     ]
 
-    with open('books_detailed.csv', 'w', newline='', encoding='utf-8') as f:
+    with open('books.csv', 'w', newline='', encoding='utf-8') as f:
         writer = csv.DictWriter(f, fieldnames=columns)
         writer.writeheader()
         writer.writerows(books)
+
+    with open('books.json', 'w', encoding='utf-8') as f:
+        json.dump(books, f, indent=4, ensure_ascii=False)
 
     print(f'\nFinished! Saved {len(books)} books to books_detailed.csv')
 
